@@ -4,11 +4,13 @@ on:
   workflow_dispatch:
   push:
     branches: [relay-mac]
-    paths:
-      - 'src/client.rs'
-      - 'src/client/relay_choice.rs'
-      - 'flutter/lib/**'
-      - 'flutter/test/relay_profiles_test.dart'
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+
+concurrency:
+  group: relay-macos-arm64-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -18,24 +20,11 @@ jobs:
     uses: ./.github/workflows/bridge.yml
     with:
       use-cache: false
+      flutter-344-only: true
 
   mac:
     needs: bridge
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: macos-26
-            arch: aarch64
-            flutter: '3.44.9'
-            bridge: bridge-artifact-flutter-3.44
-            args: --screencapturekit
-          - os: macos-26-intel
-            arch: x86_64
-            flutter: '3.24.5'
-            bridge: bridge-artifact
-            args: ''
-    runs-on: ${{ matrix.os }}
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
         with:
@@ -44,32 +33,28 @@ jobs:
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
         with:
           channel: stable
-          flutter-version: ${{ matrix.flutter }}
+          flutter-version: '3.44.9'
           cache: false
       - name: Apply upstream Flutter adjustments
         run: |
           sdk="$(dirname "$(dirname "$(which flutter)")")"
           sed -i '' 's/_setFramesEnabledState(false);/\/\/_setFramesEnabledState(false);/g' "$sdk/packages/flutter/lib/src/scheduler/binding.dart"
-          if [[ "${{ matrix.arch }}" == aarch64 ]]; then
-            flutter config --no-enable-swift-package-manager
-            brew install gnu-sed
-            export PATH="$(brew --prefix gnu-sed)/libexec/gnubin:$PATH"
-            bash .github/patches/apply_flutter_3.44_source_patches.sh
-          else
-            (cd "$sdk" && git apply "$GITHUB_WORKSPACE/.github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff")
-          fi
+          flutter config --no-enable-swift-package-manager
+          brew install gnu-sed
+          export PATH="$(brew --prefix gnu-sed)/libexec/gnubin:$PATH"
+          bash .github/patches/apply_flutter_3.44_source_patches.sh
           cd flutter
           flutter pub get --enforce-lockfile
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
         with:
-          name: ${{ matrix.bridge }}
+          name: bridge-artifact-flutter-3.44
       - name: Test relay profiles
         working-directory: flutter
         run: flutter test --no-pub test/relay_profiles_test.dart
       - uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028893a2d9
         with:
           toolchain: '1.81'
-          targets: ${{ matrix.arch }}-apple-darwin
+          targets: aarch64-apple-darwin
           components: rustfmt
       - name: Test relay selection
         run: |
@@ -90,25 +75,23 @@ jobs:
         run: "$VCPKG_ROOT/vcpkg install --x-install-root=$VCPKG_ROOT/installed"
       - name: Compile RustDesk
         run: |
-          if [[ "${{ matrix.arch }}" == aarch64 ]]; then
-            sed -i '' -E 's/MACOSX_DEPLOYMENT_TARGET=[0-9.]+/MACOSX_DEPLOYMENT_TARGET=12.3/' build.py
-            sed -i '' "s/platform :osx, '.*'/platform :osx, '12.3'/" flutter/macos/Podfile
-            sed -i '' -E 's/osx_minimum_system_version = "[0-9.]+"/osx_minimum_system_version = "12.3"/' Cargo.toml
-            sed -i '' -E 's/MACOSX_DEPLOYMENT_TARGET = [0-9.]+;/MACOSX_DEPLOYMENT_TARGET = 12.3;/' flutter/macos/Runner.xcodeproj/project.pbxproj
-          fi
-          ./build.py --flutter --hwcodec --unix-file-copy-paste ${{ matrix.args }}
+          sed -i '' -E 's/MACOSX_DEPLOYMENT_TARGET=[0-9.]+/MACOSX_DEPLOYMENT_TARGET=12.3/' build.py
+          sed -i '' "s/platform :osx, '.*'/platform :osx, '12.3'/" flutter/macos/Podfile
+          sed -i '' -E 's/osx_minimum_system_version = "[0-9.]+"/osx_minimum_system_version = "12.3"/' Cargo.toml
+          sed -i '' -E 's/MACOSX_DEPLOYMENT_TARGET = [0-9.]+;/MACOSX_DEPLOYMENT_TARGET = 12.3;/' flutter/macos/Runner.xcodeproj/project.pbxproj
+          ./build.py --flutter --hwcodec --unix-file-copy-paste --screencapturekit
       - name: Ad hoc sign and package
         run: |
           mkdir image
           ditto flutter/build/macos/Build/Products/Release/RustDesk.app image/RustDesk.app
           codesign --force --deep --sign - --entitlements flutter/macos/Runner/Release.entitlements image/RustDesk.app
           codesign --verify --deep --strict image/RustDesk.app
-          lipo image/RustDesk.app/Contents/MacOS/RustDesk -verify_arch "$(uname -m)"
+          lipo image/RustDesk.app/Contents/MacOS/RustDesk -verify_arch arm64
           ln -s /Applications image/Applications
-          hdiutil create -volname 'RustDesk Relay' -srcfolder image -format UDZO "RustDesk-Relay-${{ matrix.arch }}.dmg"
-          hdiutil verify "RustDesk-Relay-${{ matrix.arch }}.dmg"
+          hdiutil create -volname 'RustDesk Relay' -srcfolder image -format UDZO "RustDesk-Relay-aarch64.dmg"
+          hdiutil verify "RustDesk-Relay-aarch64.dmg"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: RustDesk-Relay-${{ matrix.arch }}
+          name: RustDesk-Relay-aarch64
           path: '*.dmg'
           if-no-files-found: error

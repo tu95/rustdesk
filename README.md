@@ -5,7 +5,6 @@
 | 你的 Mac | 下载文件 |
 | --- | --- |
 | Apple 芯片（M 系列） | `RustDesk-Relay-aarch64.dmg` |
-| Intel 处理器 | `RustDesk-Relay-x86_64.dmg` |
 
 构建使用临时签名，未经过 Apple Developer ID 签名和公证。应用名称和配置路径沿用 RustDesk，安装前请备份已有配置，避免覆盖想保留的版本。
 
@@ -25,7 +24,7 @@
 
 ## 构建和测试
 
-在 Actions 中运行 **Relay profiles for macOS** 即可分别生成两种架构的 DMG。流程使用上游的 Flutter 桥接代码生成步骤，运行 Flutter 组件测试和 Rust 节点选择测试，打包后校验签名、架构及 DMG 完整性。下方为上游项目说明，其中的下载链接指向官方版本。
+向默认分支 `relay-mac` 推送代码后，GitHub Actions 会自动运行 **Relay profiles for macOS**，只构建 Apple 芯片版。仅修改 Markdown 或 docs 目录会跳过构建。也可手动运行，完成后在该次运行的 Artifacts 中下载 `RustDesk-Relay-aarch64`。正式 Release 单独发布。流程使用上游的 Flutter 桥接代码生成步骤，运行 Flutter 组件测试和 Rust 节点选择测试，打包后校验签名、架构及 DMG 完整性。下方为上游项目说明，其中的下载链接指向官方版本。
 
 ---
 

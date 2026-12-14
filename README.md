@@ -1,3 +1,34 @@
+# RustDesk 首页中继切换版 · macOS
+
+这个社区分支基于 [RustDesk 1.5.5 源码](https://github.com/rustdesk/rustdesk/commit/db75331268219adedc271704aab150f109ed751c)。[查看本分支的安装包](https://github.com/tu95/rustdesk/releases) · [查看 Mac 构建进度](https://github.com/tu95/rustdesk/actions/workflows/relay-mac.yml)
+
+| 你的 Mac | 下载文件 |
+| --- | --- |
+| Apple 芯片（M 系列） | `RustDesk-Relay-aarch64.dmg` |
+| Intel 处理器 | `RustDesk-Relay-x86_64.dmg` |
+
+构建使用临时签名，未经过 Apple Developer ID 签名和公证。应用名称和配置路径沿用 RustDesk，安装前请备份已有配置，避免覆盖想保留的版本。
+
+## 使用方法
+
+1. 在首页远程 ID 输入框下方点击 **中继服务器**。首次使用默认为 **自动**，没有预置节点。已有的网络设置会显示在列表里。
+2. 点击 **添加**，填入主机名或地址，例如 `relay.example.com:21117`，可选填地区或备注。点击 **保存并使用**。地址检查沿用 RustDesk 的解析逻辑，不能证明节点在线。
+3. 点击列表中的节点即可切换。铅笔按钮用于编辑，删除当前节点前会要求确认。选择 **自动** 可以清除指定的中继地址，保留列表。
+4. 已安装的客户端可能会要求解锁网络设置。列表和备注保存在本机，当前地址和 **设置 → 网络 → ID/中继服务器** 共用同一配置。ID 服务器、API 地址和密钥保持原值。
+
+## 什么时候会走所选的节点
+
+- 直连、已建立的会话和对端已经发起的中继不变。选择一个地区不会强制所有连接经过该地区。
+- 本机主动请求 RustDesk 中继时，首次请求会优先提出当前保存的节点。无响应时，后续请求使用对端提供的地址。对端明确拒绝时停止，仍由对端决定是否接受该节点。
+- 本机作为被控端时，沿用 RustDesk 原有的中继地址设置。若某台电脑必须经特定节点连接，请在被控端也配置相应的中继，并确保双方使用兼容的 ID 服务和密钥。
+- 仅添加自己信任的服务器。协商连接时，当前中继地址可能会发送给 ID 服务和对方设备。请勿把私人地址清单或密钥提交到公开仓库。
+
+## 构建和测试
+
+在 Actions 中运行 **Relay profiles for macOS** 即可分别生成两种架构的 DMG。流程使用上游的 Flutter 桥接代码生成步骤，运行 Flutter 组件测试和 Rust 节点选择测试，打包后校验签名、架构及 DMG 完整性。下方为上游项目说明，其中的下载链接指向官方版本。
+
+---
+
 <p align="center">
   <img src="res/logo-header.svg" alt="RustDesk - Your remote desktop"><br>
   <a href="#raw-steps-to-build">Build</a> •

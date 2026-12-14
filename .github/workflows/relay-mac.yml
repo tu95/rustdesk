@@ -5,6 +5,8 @@ on:
   push:
     branches: [relay-mac]
     paths:
+      - 'src/client.rs'
+      - 'src/client/relay_choice.rs'
       - 'flutter/lib/**'
       - 'flutter/test/relay_profiles_test.dart'
 
@@ -69,6 +71,10 @@ jobs:
           toolchain: '1.81'
           targets: ${{ matrix.arch }}-apple-darwin
           components: rustfmt
+      - name: Test relay selection
+        run: |
+          rustc --edition 2021 --test src/client/relay_choice.rs -o "$RUNNER_TEMP/relay-test" --crate-type lib
+          "$RUNNER_TEMP/relay-test"
       - name: Install build dependencies
         run: |
           command -v pkg-config || brew install pkg-config

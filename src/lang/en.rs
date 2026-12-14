@@ -12,7 +12,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Hardware Codec", "Hardware codec"),
         ("ID Server", "ID server"),
         ("Relay Server", "Relay server"),
-        ("relay_picker_tip", "Direct connections are unchanged. The remote device must also accept the relay."),
+        ("relay_picker_tip", "When this device requests a relay, it tries the selected node first. If unanswered, it uses the peer’s offer. Direct and peer-initiated connections are unchanged."),
         ("relay_name_hint", "Region or nickname (optional)"),
         ("relay_save_apply", "Save and apply"),
         ("relay_delete_active_tip", "The relay will return to Auto."),

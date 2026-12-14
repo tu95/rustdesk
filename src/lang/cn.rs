@@ -56,7 +56,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Adaptive bitrate", "自适应码率"),
         ("ID Server", "ID 服务器"),
         ("Relay Server", "中继服务器"),
-        ("relay_picker_tip", "直连不受影响。使用中继时，对端也需要接受该节点。"),
+        ("relay_picker_tip", "本机发起中继请求时会优先尝试选中节点，无响应时回到对端提供的节点。直连和对端已发起的中继保持不变。"),
         ("relay_name_hint", "地区或备注（选填）"),
         ("relay_save_apply", "保存并使用"),
         ("relay_delete_active_tip", "删除后将恢复自动选择中继。"),

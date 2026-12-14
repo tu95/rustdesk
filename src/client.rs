@@ -94,6 +94,7 @@ use crate::ui_session_interface::SessionPermissionConfig;
 pub use super::lang::*;
 
 mod login_method;
+mod relay_choice;
 
 #[cfg(not(target_os = "linux"))]
 mod audio_playback;
@@ -1797,11 +1798,27 @@ impl Client {
         conn_type: ConnType,
         switch_code: &str,
     ) -> ResultType<Stream> {
-        let mut succeed = false;
-        let mut uuid = "".to_owned();
-        let mut ipv4 = true;
+        // Preserve ordinary Settings and mobile behavior unless a profile was
+        // explicitly saved on this computer. Never send the list or its labels.
+        let preferred = Config::get_option("relay-server");
+        let saved = !preferred.is_empty()
+            && serde_json::from_str::<Vec<serde_json::Value>>(&LocalConfig::get_option(
+                "desktop-relay-profiles-v1",
+            ))
+            .map(|entries| {
+                entries.iter().any(|item| {
+                    item.get("address")
+                        .and_then(|a| a.as_str())
+                        .map(|a| a.eq_ignore_ascii_case(&preferred))
+                        .unwrap_or(false)
+                })
+            })
+            .unwrap_or(false);
+        let preference = saved.then_some(preferred.as_str());
 
         for i in 1..=3 {
+            let (node, wait_ms) =
+                relay_choice::attempt(&relay_server, preference, i, CONNECT_TIMEOUT);
             // use different socket due to current hbbs implementation requiring different nat address for each attempt
             let mut socket = connect_tcp(rendezvous_server, CONNECT_TIMEOUT)
                 .await
@@ -1811,22 +1828,22 @@ impl Client {
                 secure_tcp(&mut socket, key).await?;
             }
 
-            ipv4 = socket.local_addr().is_ipv4();
+            let ipv4 = socket.local_addr().is_ipv4();
             let mut msg_out = RendezvousMessage::new();
-            uuid = Uuid::new_v4().to_string();
+            let uuid = Uuid::new_v4().to_string();
             log::info!(
                 "#{} request relay attempt, id: {}, uuid: {}, relay_server: {}, secure: {}",
                 i,
                 peer,
                 uuid,
-                relay_server,
+                node,
                 secure,
             );
             msg_out.set_request_relay(RequestRelay {
                 id: peer.to_owned(),
                 token: token.to_owned(),
                 uuid: uuid.clone(),
-                relay_server: relay_server.clone(),
+                relay_server: node.to_owned(),
                 secure,
                 switch_code: switch_code.to_owned(),
                 ..Default::default()
@@ -1834,21 +1851,19 @@ impl Client {
             socket.send(&msg_out).await?;
 
             if let Some(msg_in) =
-                crate::get_next_nonkeyexchange_msg(&mut socket, Some(CONNECT_TIMEOUT)).await
+                crate::get_next_nonkeyexchange_msg(&mut socket, Some(wait_ms)).await
             {
                 if let Some(rendezvous_message::Union::RelayResponse(rs)) = msg_in.union {
                     if !rs.refuse_reason.is_empty() {
                         bail!(rs.refuse_reason);
                     }
-                    succeed = true;
-                    break;
+                    // Only join the node acknowledged for this exact request.
+                    return Self::create_relay(peer, uuid, node.to_owned(), key, conn_type, ipv4)
+                        .await;
                 }
             }
         }
-        if !succeed {
-            bail!("Timeout");
-        }
-        Self::create_relay(peer, uuid, relay_server, key, conn_type, ipv4).await
+        bail!("Timeout")
     }
 
     /// Create a relay connection to the server.

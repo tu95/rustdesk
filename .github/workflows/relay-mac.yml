@@ -97,7 +97,7 @@ jobs:
           ditto flutter/build/macos/Build/Products/Release/RustDesk.app image/RustDesk.app
           codesign --force --deep --sign - --entitlements flutter/macos/Runner/Release.entitlements image/RustDesk.app
           codesign --verify --deep --strict image/RustDesk.app
-          lipo -verify_arch "$(uname -m)" image/RustDesk.app/Contents/MacOS/RustDesk
+          lipo image/RustDesk.app/Contents/MacOS/RustDesk -verify_arch "$(uname -m)"
           ln -s /Applications image/Applications
           hdiutil create -volname 'RustDesk Relay' -srcfolder image -format UDZO "RustDesk-Relay-${{ matrix.arch }}.dmg"
           hdiutil verify "RustDesk-Relay-${{ matrix.arch }}.dmg"

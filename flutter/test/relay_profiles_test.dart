@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/desktop/widgets/relay_profiles.dart';
+import 'package:flutter_hbb/desktop/widgets/relay_book.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -108,7 +109,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(saved.active, 'east');
     await open(tester, saved, save);
-    await tester.tap(find.text('Auto'));
+    await tester.tap(find.text('relay_none'));
     await tester.pumpAndSettle();
     expect(saved.active, '');
     expect(saved.entries, hasLength(2));
@@ -118,5 +119,105 @@ void main() {
     await tester.tap(find.text('Delete'));
     await tester.pumpAndSettle();
     expect(saved.entries.single.address, 'west');
+  });
+  const east = RelayProfile('east.example:21117', 'Tokyo');
+  const west = RelayProfile('west.example', 'Paris');
+  RelayBook fresh() => RelayBook([east, west], {});
+
+  test('first use binds one ID, persists on restart, never changes known peers',
+      () {
+    var b = fresh().select(null, RelayProfiles(east.address, fresh().profiles));
+    expect(b.firstConnection('old', known: true), same(b));
+    b = b.firstConnection('123 456/r', known: false);
+    expect(b.pending, '');
+    expect(b.label('123456', '-'), 'Tokyo');
+    b = b.select(null, RelayProfiles(west.address, b.profiles));
+    b = b.firstConnection('123456', known: false);
+    expect(b.pending, west.address);
+    b = b.firstConnection('222', known: false);
+    b = RelayBook.load(b.encode());
+    expect(b.label('123456', '-'), 'Tokyo');
+    expect(b.label('222', '-'), 'Paris');
+    expect(b.pending, '');
+    b = b.select('222', RelayProfiles('', b.profiles));
+    b = RelayBook.load(b.encode());
+    expect(b.choice('222'), '');
+    expect(b.choice('123456'), east.address);
+    expect(b.forget(['123 456']).peers.containsKey('123456'), isFalse);
+  });
+
+  test(
+      'server namespace, no query persistence, migration without bulk assignment',
+      () {
+    final b = RelayBook.load('',
+        legacy: jsonEncode([east, west]), native: east.address);
+    expect(b.peers, isEmpty);
+    expect(b.pending, '');
+    final bound = b.select(
+        '123/r@one?key=ignore', RelayProfiles(east.address, b.profiles));
+    expect(bound.choice('123@one'), east.address);
+    expect(bound.choice('123@two'), '');
+    expect(bound.choice('123'), '');
+    expect(bound.encode(), isNot(contains('ignore')));
+  });
+
+  test('renaming, changing and deleting nodes update only their users', () {
+    var b = RelayBook([east, west],
+        {'a': east.address, 'b': east.address, 'c': west.address});
+    const changed = RelayProfile('other', 'Osaka');
+    b = b.select(null, b.picker(null).edit(east, changed));
+    expect(b.label('a', '-'), 'Osaka');
+    expect(b.choice('b'), changed.address);
+    expect(b.choice('c'), west.address);
+    b = b.select(null, b.picker(null).edit(changed, null));
+    expect(b.choice('a'), '');
+    expect(b.choice('b'), '');
+    expect(b.choice('c'), west.address);
+    expect(RelayBook.load(b.encode()).peers, b.peers);
+  });
+
+  testWidgets(
+      'compact card opens per-device list and saves without touching others',
+      (tester) async {
+    var b = RelayBook([east, west], {'a': east.address, 'b': west.address});
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: StatefulBuilder(
+                builder: (context, refresh) => Center(
+                    child: SizedBox(
+                        width: 106,
+                        height: 22,
+                        child: RelayBadge(
+                            label: b.label('a', 'None'),
+                            tooltip: b.choice('a'),
+                            selected: b.choice('a').isNotEmpty,
+                            onTap: () => showDialog<void>(
+                                context: context,
+                                builder: (_) => RelayPicker(
+                                    peerId: 'a',
+                                    initial: b.picker('a'),
+                                    tr: (s) => s,
+                                    validateServer: (_) async => '',
+                                    save: (next) async {
+                                      refresh(() {
+                                        b = b.select('a', next);
+                                      });
+                                    })))))))));
+    await tester.tap(find.text('Tokyo'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Delete'), findsNothing);
+    expect(find.text('Relay Server · a'), findsOneWidget);
+    await tester.tap(find.text('relay_none'));
+    await tester.pumpAndSettle();
+    expect(find.text('None'), findsOneWidget);
+    expect(b.choice('a'), '');
+    expect(b.choice('b'), west.address);
+    await tester.tap(find.text('None'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Paris'));
+    await tester.pumpAndSettle();
+    expect(find.text('Paris'), findsOneWidget);
+    expect(b.choice('a'), west.address);
+    expect(tester.takeException(), isNull);
   });
 }

@@ -335,6 +335,7 @@ class _ConnectionPageState extends State<ConnectionPage>
       bool isTcpTunneling = false}) {
     var id = _idController.id;
     connect(context, id,
+        firstRelay: true,
         isFileTransfer: isFileTransfer,
         isViewCamera: isViewCamera,
         isTerminal: isTerminal,
@@ -350,6 +351,7 @@ class _ConnectionPageState extends State<ConnectionPage>
         MenuEntryButton<String>(
           childBuilder: (style) => Text(translate(title), style: style),
           proc: () => connect(context, _idController.id,
+              firstRelay: true,
               loginMethod: 'request-approval',
               isFileTransfer: isFileTransfer,
               isViewCamera: isViewCamera,

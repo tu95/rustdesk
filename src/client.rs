@@ -1219,6 +1219,7 @@ impl Client {
                                 );
                                 drop(webrtc_guard.take());
                                 let mut relay_conn = Self::request_relay(
+                                    &interface.get_id(),
                                     &peer,
                                     relay_server_rr,
                                     &rendezvous_server,
@@ -1554,6 +1555,7 @@ impl Client {
             if !relay_server.is_empty() {
                 let switch_code = interface.get_switch_code();
                 conn = Self::request_relay(
+                    &interface.get_id(),
                     peer_id,
                     relay_server.to_owned(),
                     rendezvous_server,
@@ -1591,6 +1593,7 @@ impl Client {
                 log::warn!("WebRTC secure handshake failed ({}), falling back to relay", e);
                 drop(webrtc_guard.take());
                 match Self::request_relay(
+                    &interface.get_id(),
                     peer_id,
                     relay_server.to_owned(),
                     rendezvous_server,
@@ -1787,8 +1790,29 @@ impl Client {
         Ok(option_pk)
     }
 
+    fn relay_for_peer(profile_id: &str) -> Option<String> {
+        if config::is_disable_settings()
+            || crate::ui_interface::is_option_fixed("relay-server")
+            || crate::ui_interface::is_option_fixed("desktop-peer-relays-v2")
+            || get_builtin_option("hide-network-settings") == "Y"
+            || get_builtin_option("hide-server-settings") == "Y"
+        {
+            return None;
+        }
+        let raw = LocalConfig::get_option("desktop-peer-relays-v2");
+        let book: serde_json::Value = serde_json::from_str(&raw).ok()?;
+        let selected = book.get("peers")?.get(profile_id)?.as_str()?;
+        let nodes = book.get("profiles")?.as_array()?;
+        relay_choice::saved_node(
+            selected,
+            nodes.iter().filter_map(|p| p.get("address")?.as_str()),
+        )
+        .map(str::to_owned)
+    }
+
     /// Request a relay connection to the server.
     async fn request_relay(
+        profile_id: &str,
         peer: &str,
         relay_server: String,
         rendezvous_server: &str,
@@ -1798,23 +1822,10 @@ impl Client {
         conn_type: ConnType,
         switch_code: &str,
     ) -> ResultType<Stream> {
-        // Preserve ordinary Settings and mobile behavior unless a profile was
-        // explicitly saved on this computer. Never send the list or its labels.
-        let preferred = Config::get_option("relay-server");
-        let saved = !preferred.is_empty()
-            && serde_json::from_str::<Vec<serde_json::Value>>(&LocalConfig::get_option(
-                "desktop-relay-profiles-v1",
-            ))
-            .map(|entries| {
-                entries.iter().any(|item| {
-                    item.get("address")
-                        .and_then(|a| a.as_str())
-                        .map(|a| a.eq_ignore_ascii_case(&preferred))
-                        .unwrap_or(false)
-                })
-            })
-            .unwrap_or(false);
-        let preference = saved.then_some(preferred.as_str());
+        // Use the full local identity (including @server), not the wire ID.
+        // Never overwrite the global relay, even during simultaneous connects.
+        let preferred = Self::relay_for_peer(profile_id);
+        let preference = preferred.as_deref();
 
         for i in 1..=3 {
             let (node, wait_ms) =

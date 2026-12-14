@@ -9,6 +9,7 @@ import 'package:flutter_hbb/models/state_model.dart';
 import 'package:get/get.dart';
 import 'package:provider/provider.dart';
 
+import 'package:flutter_hbb/desktop/widgets/relay_shortcut.dart';
 import '../../common.dart';
 import '../../common/formatter/id_formatter.dart';
 import '../../models/peer_model.dart';
@@ -233,9 +234,16 @@ class _PeerCardState extends State<_PeerCard>
                             )
                         ],
                       ),
+                      if (relayAvailable && peerCardUiType.value != PeerUiType.list)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 3),
+                          child: SizedBox(height: 22, child: RelayShortcut(peerId: peer.id)),
+                        ),
                     ],
                   ).marginOnly(top: 2),
                 ),
+                if (relayAvailable && peerCardUiType.value == PeerUiType.list)
+                  SizedBox(width: 150, height: 24, child: RelayShortcut(peerId: peer.id)),
                 isPortrait
                     ? checkBoxOrActionMorePortrait(peer)
                     : checkBoxOrActionMoreLandscape(peer, isTile: true),
@@ -361,6 +369,13 @@ class _PeerCardState extends State<_PeerCard>
                     ),
                   ),
                 ),
+                if (relayAvailable)
+                  Container(
+                    color: Theme.of(context).colorScheme.background,
+                    padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
+                    height: 30,
+                    child: RelayShortcut(peerId: peer.id),
+                  ),
                 Container(
                   color: Theme.of(context).colorScheme.background,
                   child: Row(
@@ -600,6 +615,19 @@ abstract class BasePeerCard extends StatelessWidget {
     menuItems.add(_requestApprovalAction(context));
     // menuItems.add(await _openNewConnInOptAction(peer.id));
     if (!isWeb) {
+      if (relayAvailable) {
+        menuItems.add(MenuEntryButton<String>(
+          childBuilder: (style) => Text(
+            "${translate('Relay Server')} · ${relayLabel(peer.id)}",
+            style: style,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          proc: () => chooseRelay(context, peer.id),
+          padding: menuPadding,
+          dismissOnClicked: true,
+        ));
+      }
       menuItems.add(await _forceAlwaysRelayAction(peer.id));
     }
     return menuItems;
@@ -921,6 +949,7 @@ abstract class BasePeerCard extends StatelessWidget {
           switch (tab) {
             case PeerTabIndex.recent:
               await bind.mainRemovePeer(id: id);
+              await forgetPeerRelays([id]);
               bind.mainLoadRecentPeers();
               break;
             case PeerTabIndex.fav:

@@ -85,6 +85,7 @@ typedef RelayText = String Function(String);
 
 class RelayPicker extends StatefulWidget {
   final RelayProfiles initial;
+  final String? peerId;
   final RelayText tr;
   final Future<String> Function(String) validateServer;
   final Future<void> Function(RelayProfiles) save;
@@ -92,6 +93,7 @@ class RelayPicker extends StatefulWidget {
   const RelayPicker({
     super.key,
     required this.initial,
+    this.peerId,
     required this.tr,
     required this.validateServer,
     required this.save,
@@ -142,7 +144,7 @@ class _RelayPickerState extends State<RelayPicker> {
         content: Text([
           entry.label,
           if (entry.name.isNotEmpty) entry.address,
-          if (profiles.selected(entry)) tr('relay_delete_active_tip')
+          tr('relay_delete_active_tip')
         ].join('\n')),
         actions: [
           TextButton(
@@ -165,7 +167,7 @@ class _RelayPickerState extends State<RelayPicker> {
       selected: selected,
       leading:
           Icon(selected ? Icons.radio_button_checked : Icons.radio_button_off),
-      title: Text(auto ? tr('Auto') : entry.label,
+      title: Text(auto ? tr('relay_none') : entry.label,
           maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: entry.name.isEmpty
           ? null
@@ -173,7 +175,7 @@ class _RelayPickerState extends State<RelayPicker> {
       onTap: () => selected
           ? Navigator.pop(context)
           : commit(RelayProfiles(entry.address, profiles.entries)),
-      trailing: auto
+      trailing: auto || widget.peerId != null
           ? null
           : Row(mainAxisSize: MainAxisSize.min, children: [
               IconButton(
@@ -190,7 +192,9 @@ class _RelayPickerState extends State<RelayPicker> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-        title: Text(tr('Relay Server')),
+        title: Text(widget.peerId == null
+            ? tr('relay_first')
+            : "${tr('Relay Server')} · ${widget.peerId}"),
         scrollable: true,
         content: SizedBox(
           width: 420,
@@ -198,7 +202,10 @@ class _RelayPickerState extends State<RelayPicker> {
             absorbing: busy,
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(tr('relay_picker_tip'),
+              Text(
+                  tr(widget.peerId == null
+                      ? 'relay_first_tip'
+                      : 'relay_picker_tip'),
                   style: Theme.of(context).textTheme.bodySmall),
               row(const RelayProfile('')),
               for (final entry in profiles.entries) row(entry),
@@ -310,6 +317,50 @@ class _RelayEditorState extends State<_RelayEditor> {
             onPressed: busy ? null : submit,
             child: Text(tr(apply ? 'relay_save_apply' : 'Save'))),
       ],
+    );
+  }
+}
+
+class RelayBadge extends StatelessWidget {
+  final String label;
+  final String tooltip;
+  final bool selected;
+  final VoidCallback onTap;
+  const RelayBadge(
+      {super.key,
+      required this.label,
+      required this.tooltip,
+      required this.selected,
+      required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final color = selected ? colors.primary : colors.onSurface.withAlpha(173);
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: color.withAlpha(selected ? 28 : 15),
+        borderRadius: BorderRadius.circular(6),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(6),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 7),
+            child: Row(children: [
+              Icon(selected ? Icons.dns_outlined : Icons.remove_circle_outline,
+                  size: 13, color: color),
+              const SizedBox(width: 5),
+              Expanded(
+                  child: Text(label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12, color: color))),
+              Icon(Icons.expand_more, size: 15, color: color),
+            ]),
+          ),
+        ),
+      ),
     );
   }
 }

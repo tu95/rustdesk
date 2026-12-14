@@ -28,6 +28,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:window_size/window_size.dart' as window_size;
 
+import 'package:flutter_hbb/desktop/widgets/relay_shortcut.dart';
 import '../consts.dart';
 import 'common/widgets/overlay.dart';
 import 'mobile/pages/file_manager_page.dart';
@@ -2608,7 +2609,8 @@ connectMainDesktop(String id,
 /// If [isTcpTunneling], starts a session only for tcp tunneling.
 /// If [isRDP], starts a session only for rdp.
 connect(BuildContext context, String id,
-    {bool isFileTransfer = false,
+    {bool firstRelay = false,
+    bool isFileTransfer = false,
     bool isViewCamera = false,
     bool isTerminal = false,
     bool isTcpTunneling = false,
@@ -2640,6 +2642,14 @@ connect(BuildContext context, String id,
 
   if (isDesktop) {
     if (desktopType == DesktopType.main) {
+      if (firstRelay) {
+        try {
+          await rememberFirstRelay(id);
+        } catch (_) {
+          showToast(translate('relay_save_failed'));
+          return;
+        }
+      }
       await connectMainDesktop(
         id,
         loginMethod: loginMethod,

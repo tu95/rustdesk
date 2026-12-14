@@ -23,6 +23,7 @@ import 'package:provider/provider.dart';
 import 'package:pull_down_button/pull_down_button.dart';
 import 'package:url_launcher/url_launcher_string.dart';
 
+import 'package:flutter_hbb/desktop/widgets/relay_shortcut.dart';
 import '../../common.dart';
 import '../../models/platform_model.dart';
 
@@ -399,6 +400,7 @@ class _PeerTabPageState extends State<PeerTabPage>
                 for (var p in peers) {
                   await bind.mainRemovePeer(id: p.id);
                 }
+                await forgetPeerRelays(peers.map((p) => p.id));
                 bind.mainLoadRecentPeers();
                 break;
               case 1:

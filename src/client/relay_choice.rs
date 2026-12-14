@@ -1,3 +1,10 @@
+pub(crate) fn saved_node<'a>(
+    selected: &'a str,
+    mut nodes: impl Iterator<Item = &'a str>,
+) -> Option<&'a str> {
+    (!selected.is_empty() && nodes.any(|node| node == selected)).then_some(selected)
+}
+
 // A controller may suggest a saved node only when it is initiating the relay.
 // Peer-initiated RelayResponse messages already have a live endpoint and UUID.
 pub(crate) fn attempt<'a>(
@@ -18,7 +25,20 @@ pub(crate) fn attempt<'a>(
 
 #[cfg(test)]
 mod tests {
-    use super::attempt;
+    use super::{attempt, saved_node};
+
+    #[test]
+    fn only_select_a_saved_node_for_this_peer() {
+        let nodes = ["east", "west"];
+        for (selected, result) in [
+            ("east", Some("east")),
+            ("west", Some("west")),
+            ("", None),
+            ("removed", None),
+        ] {
+            assert_eq!(saved_node(selected, nodes.into_iter()), result);
+        }
+    }
 
     #[test]
     fn auto_and_matching_relay_keep_the_original_timeout() {

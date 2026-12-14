@@ -1,0 +1,108 @@
+name: Relay profiles for macOS
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [relay-mac]
+    paths:
+      - 'flutter/lib/**'
+      - 'flutter/test/relay_profiles_test.dart'
+
+permissions:
+  contents: read
+
+jobs:
+  bridge:
+    uses: ./.github/workflows/bridge.yml
+    with:
+      use-cache: false
+
+  mac:
+    needs: bridge
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-26
+            arch: aarch64
+            flutter: '3.44.9'
+            bridge: bridge-artifact-flutter-3.44
+            args: --screencapturekit
+          - os: macos-26-intel
+            arch: x86_64
+            flutter: '3.24.5'
+            bridge: bridge-artifact
+            args: ''
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          channel: stable
+          flutter-version: ${{ matrix.flutter }}
+          cache: false
+      - name: Apply upstream Flutter adjustments
+        run: |
+          sdk="$(dirname "$(dirname "$(which flutter)")")"
+          sed -i '' 's/_setFramesEnabledState(false);/\/\/_setFramesEnabledState(false);/g' "$sdk/packages/flutter/lib/src/scheduler/binding.dart"
+          if [[ "${{ matrix.arch }}" == aarch64 ]]; then
+            flutter config --no-enable-swift-package-manager
+            brew install gnu-sed
+            export PATH="$(brew --prefix gnu-sed)/libexec/gnubin:$PATH"
+            bash .github/patches/apply_flutter_3.44_source_patches.sh
+          else
+            (cd "$sdk" && git apply "$GITHUB_WORKSPACE/.github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff")
+          fi
+          cd flutter
+          flutter pub get --enforce-lockfile
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: ${{ matrix.bridge }}
+      - name: Test relay profiles
+        working-directory: flutter
+        run: flutter test --no-pub test/relay_profiles_test.dart
+      - uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028893a2d9
+        with:
+          toolchain: '1.81'
+          targets: ${{ matrix.arch }}-apple-darwin
+          components: rustfmt
+      - name: Install build dependencies
+        run: |
+          command -v pkg-config || brew install pkg-config
+          curl --retry 3 -fsSLO https://www.nasm.us/pub/nasm/releasebuilds/2.16.03/macosx/nasm-2.16.03-macosx.zip
+          echo "0d29bcd8a5fc617333f4549c7c1f93d1866a4a0915c40359e0a8585bb1a5aa75  nasm-2.16.03-macosx.zip" | shasum -a 256 -c -
+          unzip -q nasm-2.16.03-macosx.zip
+          echo "$PWD/nasm-2.16.03" >> "$GITHUB_PATH"
+      - uses: lukka/run-vcpkg@b1a0dd252f06b9e25b3c022a9a03bd7a427fb6a2
+        with:
+          vcpkgGitCommitId: 9e593bb18ea69cc5095e012465dcd675a822ed0d
+          doNotCache: true
+      - name: Install native libraries
+        run: "$VCPKG_ROOT/vcpkg install --x-install-root=$VCPKG_ROOT/installed"
+      - name: Compile RustDesk
+        run: |
+          if [[ "${{ matrix.arch }}" == aarch64 ]]; then
+            sed -i '' -E 's/MACOSX_DEPLOYMENT_TARGET=[0-9.]+/MACOSX_DEPLOYMENT_TARGET=12.3/' build.py
+            sed -i '' "s/platform :osx, '.*'/platform :osx, '12.3'/" flutter/macos/Podfile
+            sed -i '' -E 's/osx_minimum_system_version = "[0-9.]+"/osx_minimum_system_version = "12.3"/' Cargo.toml
+            sed -i '' -E 's/MACOSX_DEPLOYMENT_TARGET = [0-9.]+;/MACOSX_DEPLOYMENT_TARGET = 12.3;/' flutter/macos/Runner.xcodeproj/project.pbxproj
+          fi
+          ./build.py --flutter --hwcodec --unix-file-copy-paste ${{ matrix.args }}
+      - name: Ad hoc sign and package
+        run: |
+          mkdir image
+          ditto flutter/build/macos/Build/Products/Release/RustDesk.app image/RustDesk.app
+          codesign --force --deep --sign - --entitlements flutter/macos/Runner/Release.entitlements image/RustDesk.app
+          codesign --verify --deep --strict image/RustDesk.app
+          lipo -verify_arch "$(uname -m)" image/RustDesk.app/Contents/MacOS/RustDesk
+          ln -s /Applications image/Applications
+          hdiutil create -volname 'RustDesk Relay' -srcfolder image -format UDZO "RustDesk-Relay-${{ matrix.arch }}.dmg"
+          hdiutil verify "RustDesk-Relay-${{ matrix.arch }}.dmg"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: RustDesk-Relay-${{ matrix.arch }}
+          path: '*.dmg'
+          if-no-files-found: error
